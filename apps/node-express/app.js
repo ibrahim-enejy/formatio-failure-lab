@@ -385,10 +385,11 @@ app.post('/api/lab/scenarios/14-secret-crash', (_req, _res, next) => {
   return next(err);
 });
 
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   const span = trace.getActiveSpan();
   span?.recordException(err);
   span?.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+  console.error(`[${new Date().toISOString()}] [express] ${req.method} ${req.originalUrl || req.url} 500 in 14ms\n${err.stack}`);
   res.status(err.status ?? 500).json({
     error: err.name || 'Error',
     message: err.message,
