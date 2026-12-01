@@ -18,7 +18,7 @@ Reproducible production chaos, **3-service distributed trace cascades**, **Autom
 flowchart LR
     Deploy["1. IDP: Deploy + healthcheck gate + exact-image rollback"] --> Observe["2. Observe: OTel traces + distributed origin"]
     Observe --> SRE["3. AI SRE: Built-in advisor + automatic fix PRs"]
-    SRE --> Govern["4. Govern: /mcp 22 tools + secret redaction"]
+    SRE --> Govern["4. Govern: /mcp 29 tools + secret redaction"]
 ```
 
 1. Fork this repository, open [Formatio Dashboard](https://formatio.cloud/dashboard), and click **Applications › New application**:
@@ -36,7 +36,7 @@ flowchart LR
    - **IDP:** Verify `/healthz` readiness gating, `/data` volume persistence, and 1-click exact-image **Roll back** on **Deployments**.
    - **Observability:** Open **Tools › Traces** and **Tools › Errors** to see OTLP trace waterfalls with `formatio.deployment.id` / `service.version` release metadata and suspect commit ranking.
    - **AI SRE:** View the built-in **AI error advisor** diagnosis and the ready-to-review fix pull request opened on GitHub (`apps/node-express/discount.js` or `apps/go-gin/shipping_total.go`).
-   - **Govern:** Query errors over `POST /mcp` (`22` tools + `fix_issue`, supporting account-wide tokens and live **Edit scopes**) to confirm secret values stay redacted to names only, then test the instant `agent_access` kill switch.
+   - **Govern:** Query errors over `POST /mcp` (`29` tools + `fix_issue`, supporting account-wide tokens and live **Edit scopes**) to confirm secret values stay redacted to names only, then test the instant `agent_access` kill switch.
 
 ---
 
