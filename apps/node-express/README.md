@@ -7,7 +7,7 @@ Lean Express 5 service auto-instrumented via `@opentelemetry/auto-instrumentatio
 1. In [Formatio Dashboard](https://formatio.cloud/dashboard), open **Applications › New application**, name the app **`node-express`**, pick your forked `formatio-failure-lab` repository, set environment variables below, and click **Create application**.
 2. **Before clicking `Deploy`, open `Settings`:**
    - **Option A — Railpack (default):** leave **Directory** blank and set **Config file** to `railpack.node.json` -> **Save**.
-   - **Option B — Dockerfile:** set **Build context** to `apps/node-express` and **Dockerfile** to `Dockerfile` -> **Save**.
+   - **Option B — Dockerfile:** set **Build context** to `apps/node-express` and **Dockerfile** to `apps/node-express/Dockerfile` -> **Save**. *(Both paths are relative to the repository root.)*
    - Confirm **Tracing** is **Enabled**.
 3. Open **Networking › Add domain › Platform subdomain**, enter a short lowercase name, set **Target port** to **`3000`**, and save.
 4. Click **Deploy**.

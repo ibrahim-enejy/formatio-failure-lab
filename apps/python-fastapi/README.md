@@ -7,7 +7,7 @@ Lean FastAPI ASGI service auto-instrumented via `opentelemetry-instrument` (`ope
 1. In [Formatio Dashboard](https://formatio.cloud/dashboard), open **Applications › New application** inside the same project as `node-express`, name the app **`python-fastapi`**, pick your forked `formatio-failure-lab` repository, set environment variables below, and click **Create application**.
 2. **Before clicking `Deploy`, open `Settings`:**
    - **Option A — Railpack (default):** leave **Directory** blank and set **Config file** to `railpack.python.json` -> **Save**.
-   - **Option B — Dockerfile:** set **Build context** to `apps/python-fastapi` and **Dockerfile** to `Dockerfile` -> **Save**.
+   - **Option B — Dockerfile:** set **Build context** to `apps/python-fastapi` and **Dockerfile** to `apps/python-fastapi/Dockerfile` -> **Save**. *(Both paths are relative to the repository root.)*
    - Confirm **Tracing** is **Enabled**.
 3. Keep `python-fastapi` private on port **`8000`** (no public domain needed for mesh scenarios) and click **Deploy**.
 

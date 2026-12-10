@@ -19,7 +19,7 @@ Railpack preloads Node tracing for standard HTTP frameworks, while Next.js handl
 ## Deploy on Formatio
 
 1. In [Formatio Dashboard](https://formatio.cloud/dashboard), open **Applications › New application**, select your forked `formatio-failure-lab` repo, keep **Railpack**, and click **Create application**.
-2. **Before clicking `Deploy`, open `Settings`:** set **Directory** to `apps/nextjs-15` (leave **Config file** blank) -> **Save**, and confirm **Tracing** is **Enabled**. *(For Dockerfile instead, set **Build context** to `apps/nextjs-15` and **Dockerfile** to `Dockerfile`.)*
+2. **Before clicking `Deploy`, open `Settings`:** set **Directory** to `apps/nextjs-15` (leave **Config file** blank) -> **Save**, and confirm **Tracing** is **Enabled**. *(For Dockerfile instead, set **Build context** to `apps/nextjs-15` and **Dockerfile** to `apps/nextjs-15/Dockerfile`. Both paths are relative to the repository root.)*
 3. Open **Networking › Add domain › Platform subdomain**, set **Target port** to **`3000`**, save, and click **Deploy**.
 
 ## Local verification

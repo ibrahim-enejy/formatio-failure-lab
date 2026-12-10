@@ -48,17 +48,17 @@ Because `formatio-failure-lab` is a monorepo, **Step 1 (`Source`)** of Formatio'
 - **Add environment variables in Step 4 (`Environment`):** paste the per-service env vars from the table below before clicking **Create application**.
 - **Configure Settings before clicking `Deploy`:**
   - **Railpack (default):** open **Settings**, leave **Directory** blank, set **Config file** to `railpack.node.json`, `railpack.go.json`, or `railpack.python.json` -> **Save**, confirm **Tracing** is **Enabled**, then click **Deploy**.
-  - **Dockerfile (alternative):** open **Settings**, set **Build context** to `apps/node-express`, `apps/go-gin`, or `apps/python-fastapi` and **Dockerfile** to `Dockerfile` -> **Save**, confirm **Tracing** is **Enabled**, then click **Deploy**.
+  - **Dockerfile (alternative):** open **Settings**, set **Build context** to `apps/node-express`, `apps/go-gin`, or `apps/python-fastapi` and **Dockerfile** to the matching `apps/<service>/Dockerfile` (e.g. `apps/go-gin/Dockerfile`) -> **Save**. Both paths are relative to the repository root; a bare `Dockerfile` points at a root file that does not exist and fails the deploy in ~2s, confirm **Tracing** is **Enabled**, then click **Deploy**.
 - **Public networking:** only **`node-express`** needs **Networking › Add domain › Platform subdomain** on **Target port `3000`**; `go-gin` and `python-fastapi` stay private inside the project.
 
 Deploy all three services into that single project to run real cross-service OTel cascades (**Scenario 17** and **Scenario 18**) plus stock error-grouping routes (`/ok`, `/slow`, `/exception`, `/not-found/:id`, `/status-500`, `/crash`, `/downstream`):
 
 | Application name | Port | Railpack `Config file` (leave `Directory` blank) | Dockerfile (`Build context` / `Dockerfile`) | Distributed mesh env vars |
 | :--- | :---: | :--- | :--- | :--- |
-| **`node-express`** | `3000` | `railpack.node.json` | `apps/node-express` / `Dockerfile` | `ORDERS_URL=http://go-gin:8080`, `GO_URL=http://go-gin:8080`, `DOWNSTREAM_URL=http://python-fastapi:8000` |
-| **`go-gin`** | `8080` | `railpack.go.json` | `apps/go-gin` / `Dockerfile` | `PAYMENTS_URL=http://python-fastapi:8000`, `PYTHON_URL=http://python-fastapi:8000`, `DOWNSTREAM_URL=http://node-express:3000` |
-| **`python-fastapi`** | `8000` | `railpack.python.json` | `apps/python-fastapi` / `Dockerfile` | `GO_URL=http://go-gin:8080`, `DOWNSTREAM_URL=http://go-gin:8080` |
-| **`nextjs-15`** | `3000` | Set **Directory** to `apps/nextjs-15` *(Config file blank)* | `apps/nextjs-15` / `Dockerfile` | Standalone Next.js 15 App Router + `@formatio/otel-next` |
+| **`node-express`** | `3000` | `railpack.node.json` | `apps/node-express` / `apps/node-express/Dockerfile` | `ORDERS_URL=http://go-gin:8080`, `GO_URL=http://go-gin:8080`, `DOWNSTREAM_URL=http://python-fastapi:8000` |
+| **`go-gin`** | `8080` | `railpack.go.json` | `apps/go-gin` / `apps/go-gin/Dockerfile` | `PAYMENTS_URL=http://python-fastapi:8000`, `PYTHON_URL=http://python-fastapi:8000`, `DOWNSTREAM_URL=http://node-express:3000` |
+| **`python-fastapi`** | `8000` | `railpack.python.json` | `apps/python-fastapi` / `apps/python-fastapi/Dockerfile` | `GO_URL=http://go-gin:8080`, `DOWNSTREAM_URL=http://go-gin:8080` |
+| **`nextjs-15`** | `3000` | Set **Directory** to `apps/nextjs-15` *(Config file blank)* | `apps/nextjs-15` / `apps/nextjs-15/Dockerfile` | Standalone Next.js 15 App Router + `@formatio/otel-next` |
 
 ---
 
