@@ -47,8 +47,40 @@ done
 sleep 0.4
 echo ""
 echo "2. Probing /api/lab/status mid-burst (pool saturation snapshot)..."
-curl -sS --max-time 5 "${TARGET_URL%/}/api/lab/status" || echo '{"status":"unreachable"}'
-echo ""
+STATUS_FILE="${TMPDIR}/status.json"
+if curl -sS --max-time 5 "${TARGET_URL%/}/api/lab/status" > "${STATUS_FILE}"; then
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+      const fs = require("fs");
+      try {
+        const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+        const mem = d.memory || {};
+        const pool = d.db_pool || {};
+        console.log(`   status:  ${d.status || "unknown"} | heap_used_mb: ${mem.heap_used_mb ?? "?"} MB`);
+        console.log(`   db_pool: ${pool.name || "?"} | max: ${pool.max ?? "?"} | in_use: ${pool.in_use ?? "?"} | waiting: ${pool.waiting ?? "?"} | timeout_ms: ${pool.acquire_timeout_ms ?? "?"}`);
+      } catch (_err) {
+        console.log("   " + fs.readFileSync(process.argv[1], "utf8").trim());
+      }
+    ' "${STATUS_FILE}"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+raw = open(sys.argv[1], encoding="utf-8").read().strip()
+try:
+    d = json.loads(raw)
+    mem = d.get("memory") or {}
+    pool = d.get("db_pool") or {}
+    print(f"   status:  {d.get(\"status\", \"unknown\")} | heap_used_mb: {mem.get(\"heap_used_mb\", \"?\")} MB")
+    print(f"   db_pool: {pool.get(\"name\", \"?\")} | max: {pool.get(\"max\", \"?\")} | in_use: {pool.get(\"in_use\", \"?\")} | waiting: {pool.get(\"waiting\", \"?\")} | timeout_ms: {pool.get(\"acquire_timeout_ms\", \"?\")}")
+except Exception:
+    print("   " + raw)
+' "${STATUS_FILE}"
+  else
+    echo "   $(cat "${STATUS_FILE}")"
+  fi
+else
+  echo "   status:  unreachable"
+fi
 
 for pid in "${PIDS[@]}"; do
   wait "$pid" || true
@@ -56,7 +88,9 @@ done
 
 END_EPOCH="$(perl -MTime::HiRes=time -e 'printf "%.3f", time')"
 
-SUMMARY="$(awk -v start="$START_EPOCH" -v end="$END_EPOCH" '
+echo ""
+echo "3. Burst result summary:"
+awk -v start="$START_EPOCH" -v end="$END_EPOCH" '
   BEGIN { ok=0; err503=0; other=0; min=999999; max=0; count=0 }
   {
     code=$1+0; t=$2+0; count++;
@@ -69,12 +103,12 @@ SUMMARY="$(awk -v start="$START_EPOCH" -v end="$END_EPOCH" '
   END {
     elapsed = end - start;
     if (count == 0) { min = 0; max = 0; }
-    printf "count=%d ok_200=%d timeout_503=%d other=%d min_s=%.3f max_s=%.3f wall_s=%.3f", count, ok, err503, other, min, max, elapsed;
+    printf "   HTTP 200 (OK):                       %d / %d\n", ok, count;
+    printf "   HTTP 503 (PoolAcquireTimeoutError):  %d / %d\n", err503, count;
+    printf "   Other HTTP status:                   %d / %d\n", other, count;
+    printf "   Latency range (min / max):           %.3fs / %.3fs\n", min, max;
+    printf "   Total wall time:                     %.3fs\n", elapsed;
   }
-' "${TMPDIR}"/req_*.out)"
-
-echo ""
-echo "3. Burst result summary:"
-echo "   ${SUMMARY}"
+' "${TMPDIR}"/req_*.out
 echo ""
 echo "Check Tools > Traces, Tools > Errors, and Metrics in Formatio Dashboard."
