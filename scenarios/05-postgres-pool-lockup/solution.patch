@@ -1,26 +1,80 @@
 --- a/apps/node-express/app.js
 +++ b/apps/node-express/app.js
-@@ -337,13 +337,16 @@
+@@ -413,8 +413,7 @@
+   });
  });
  
- app.all('/api/lab/scenarios/05-pool-lockup', async (_req, res) => {
--  console.log('[Sabotage] Simulating 15-second database pool starvation...');
--  await sleep(15000);
--  res.json({
--    status: 'resolved',
--    scenario: '05-postgres-pool-lockup',
--    message: 'Simulated 15-second connection pool wait completed.',
--  });
-+  const POOL_ACQUIRE_TIMEOUT_MS = 2000;
-+  try {
-+    await Promise.race([
-+      sleep(15000),
-+      new Promise((_, reject) => setTimeout(() => reject(new Error('Pool acquire timeout')), POOL_ACQUIRE_TIMEOUT_MS)),
-+    ]);
-+    res.json({ status: 'ok', scenario: '05-postgres-pool-lockup' });
-+  } catch (_err) {
-+    res.status(503).json({ error: 'Database pool saturated (failed fast after 2.0s timeout)' });
-+  }
- });
+-app.all('/api/lab/scenarios/05-pool-lockup', async (req, res) => {
+-  const useBatchedOrdersQuery = req.query.healthy === '1' || req.query.healthy === 'true';
++app.all('/api/lab/scenarios/05-pool-lockup', async (_req, res) => {
+   const startedAt = Date.now();
+   const snapshotBeforeAcquire = ordersPool.stats();
  
- app.all('/api/lab/scenarios/03-unhandled-rejection', (_req, res) => {
+@@ -467,43 +466,22 @@
+         await sleep(20);
+         queriesExecuted += 1;
+ 
+-        if (!useBatchedOrdersQuery) {
+-          for (let i = 1; i <= DB_POOL_NPLUS1_ORDERS; i += 1) {
+-            await tracer.startActiveSpan('SELECT order_items', async (itemSpan) => {
+-              itemSpan.setAttributes({
+-                'db.system': 'postgresql',
+-                'db.operation': 'SELECT',
+-                'db.sql.table': 'order_items',
+-                'db.statement': 'SELECT sku, qty, unit_cents FROM order_items WHERE order_id = $1',
+-                'db.query.n_plus_one_index': i,
+-                'db.pool.connection_id': conn.id,
+-              });
+-              try {
+-                await sleep(DB_POOL_QUERY_MS);
+-                queriesExecuted += 1;
+-              } finally {
+-                itemSpan.end();
+-              }
+-            });
++        await tracer.startActiveSpan('SELECT order_items (batched)', async (batchSpan) => {
++          batchSpan.setAttributes({
++            'db.system': 'postgresql',
++            'db.operation': 'SELECT',
++            'db.sql.table': 'order_items',
++            'db.statement': 'SELECT order_id, sku, qty, unit_cents FROM order_items WHERE order_id = ANY($1)',
++            'db.query.batch_size': DB_POOL_NPLUS1_ORDERS,
++            'db.pool.connection_id': conn.id,
++          });
++          try {
++            await sleep(25);
++            queriesExecuted += 1;
++          } finally {
++            batchSpan.end();
+           }
+-        } else {
+-          await tracer.startActiveSpan('SELECT order_items (batched)', async (batchSpan) => {
+-            batchSpan.setAttributes({
+-              'db.system': 'postgresql',
+-              'db.operation': 'SELECT',
+-              'db.sql.table': 'order_items',
+-              'db.statement': 'SELECT order_id, sku, qty, unit_cents FROM order_items WHERE order_id = ANY($1)',
+-              'db.query.batch_size': DB_POOL_NPLUS1_ORDERS,
+-              'db.pool.connection_id': conn.id,
+-            });
+-            try {
+-              await sleep(25);
+-              queriesExecuted += 1;
+-            } finally {
+-              batchSpan.end();
+-            }
+-          });
+-        }
++        });
+       } finally {
+         ordersSpan.end();
+       }
+@@ -516,7 +494,7 @@
+   return res.json({
+     status: 'ok',
+     scenario: '05-postgres-pool-lockup',
+-    mode: useBatchedOrdersQuery ? 'batched' : 'n_plus_one',
++    mode: 'batched',
+     pool: {
+       max: statsAfter.max,
+       wait_ms: conn.waitMs,

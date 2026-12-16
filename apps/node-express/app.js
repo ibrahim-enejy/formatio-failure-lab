@@ -38,9 +38,85 @@ class NotFoundError extends Error {
   status = 404;
 }
 
+class PoolAcquireTimeoutError extends Error {
+  name = 'PoolAcquireTimeoutError';
+  status = 503;
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+const DB_POOL_MAX = parseInt(process.env.DB_POOL_MAX || '5', 10);
+const DB_POOL_ACQUIRE_TIMEOUT_MS = parseInt(process.env.DB_POOL_ACQUIRE_TIMEOUT_MS || '2000', 10);
+const DB_POOL_NPLUS1_ORDERS = parseInt(process.env.DB_POOL_NPLUS1_ORDERS || '25', 10);
+const DB_POOL_QUERY_MS = parseInt(process.env.DB_POOL_QUERY_MS || '45', 10);
+
+function createBoundedPool({ name, max, acquireTimeoutMs }) {
+  let inUse = 0;
+  let nextConnId = 0;
+  const waiters = [];
+
+  function acquire(timeoutMs = acquireTimeoutMs) {
+    if (inUse < max && waiters.length === 0) {
+      inUse += 1;
+      nextConnId += 1;
+      return Promise.resolve({ id: nextConnId, waitMs: 0 });
+    }
+
+    const queuedAt = Date.now();
+    return new Promise((resolve, reject) => {
+      let timer;
+      const waiter = {
+        resolve(connId) {
+          clearTimeout(timer);
+          resolve({ id: connId, waitMs: Date.now() - queuedAt });
+        },
+      };
+      timer = setTimeout(() => {
+        const idx = waiters.indexOf(waiter);
+        if (idx !== -1) {
+          waiters.splice(idx, 1);
+        }
+        const waitedMs = Date.now() - queuedAt;
+        reject(
+          new PoolAcquireTimeoutError(
+            `timed out waiting ${waitedMs}ms for connection from ${name} (max=${max}, in_use=${inUse}, waiting=${waiters.length})`
+          )
+        );
+      }, timeoutMs);
+      waiters.push(waiter);
+    });
+  }
+
+  function release(_conn) {
+    if (waiters.length > 0) {
+      const next = waiters.shift();
+      nextConnId += 1;
+      next.resolve(nextConnId);
+      return;
+    }
+    inUse = Math.max(0, inUse - 1);
+  }
+
+  function stats() {
+    return {
+      name,
+      max,
+      in_use: inUse,
+      waiting: waiters.length,
+      acquire_timeout_ms: acquireTimeoutMs,
+    };
+  }
+
+  return { acquire, release, stats };
+}
+
+const ordersPool = createBoundedPool({
+  name: 'orders_primary',
+  max: DB_POOL_MAX,
+  acquireTimeoutMs: DB_POOL_ACQUIRE_TIMEOUT_MS,
+});
 
 function priceCart(cart) {
   return cart.reduce((sum, item) => {
@@ -124,6 +200,7 @@ app.get('/api/lab/status', (_req, res) => {
       heap_used_mb: Math.round((mem.heapUsed / 1024 / 1024) * 100) / 100,
       external_mb: Math.round((mem.external / 1024 / 1024) * 100) / 100,
     },
+    db_pool: ordersPool.stats(),
     scenarios: {
       '01-heap-oom': 'POST /api/lab/scenarios/01-oom',
       '02-connection-hang': 'POST /api/lab/scenarios/02-hang',
@@ -336,13 +413,118 @@ app.all('/api/lab/scenarios/02-hang', async (_req, res) => {
   });
 });
 
-app.all('/api/lab/scenarios/05-pool-lockup', async (_req, res) => {
-  console.log('[Sabotage] Simulating 15-second database pool starvation...');
-  await sleep(15000);
-  res.json({
-    status: 'resolved',
+app.all('/api/lab/scenarios/05-pool-lockup', async (req, res) => {
+  const useBatchedOrdersQuery = req.query.healthy === '1' || req.query.healthy === 'true';
+  const startedAt = Date.now();
+  const snapshotBeforeAcquire = ordersPool.stats();
+
+  const conn = await tracer.startActiveSpan('db.pool.acquire', async (span) => {
+    span.setAttributes({
+      'db.system': 'postgresql',
+      'db.pool.name': snapshotBeforeAcquire.name,
+      'db.pool.max': snapshotBeforeAcquire.max,
+      'db.pool.in_use': snapshotBeforeAcquire.in_use,
+      'db.pool.waiting': snapshotBeforeAcquire.waiting,
+      'db.pool.acquire_timeout_ms': DB_POOL_ACQUIRE_TIMEOUT_MS,
+    });
+    try {
+      const acquired = await ordersPool.acquire(DB_POOL_ACQUIRE_TIMEOUT_MS);
+      span.setAttributes({
+        'db.pool.wait_ms': acquired.waitMs,
+        'db.pool.connection_id': acquired.id,
+        'db.pool.timed_out': false,
+      });
+      return acquired;
+    } catch (err) {
+      const statsNow = ordersPool.stats();
+      span.setAttributes({
+        'db.pool.wait_ms': Date.now() - startedAt,
+        'db.pool.in_use': statsNow.in_use,
+        'db.pool.waiting': statsNow.waiting,
+        'db.pool.timed_out': true,
+      });
+      err.recordedOnSpan = true;
+      span.recordException(err);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+      throw err;
+    } finally {
+      span.end();
+    }
+  });
+
+  const holdStart = Date.now();
+  let queriesExecuted = 0;
+  try {
+    await tracer.startActiveSpan('SELECT orders', async (ordersSpan) => {
+      ordersSpan.setAttributes({
+        'db.system': 'postgresql',
+        'db.operation': 'SELECT',
+        'db.sql.table': 'orders',
+        'db.statement': 'SELECT id, customer_id, status FROM orders ORDER BY created_at DESC LIMIT $1',
+        'db.pool.connection_id': conn.id,
+      });
+      try {
+        await sleep(20);
+        queriesExecuted += 1;
+
+        if (!useBatchedOrdersQuery) {
+          for (let i = 1; i <= DB_POOL_NPLUS1_ORDERS; i += 1) {
+            await tracer.startActiveSpan('SELECT order_items', async (itemSpan) => {
+              itemSpan.setAttributes({
+                'db.system': 'postgresql',
+                'db.operation': 'SELECT',
+                'db.sql.table': 'order_items',
+                'db.statement': 'SELECT sku, qty, unit_cents FROM order_items WHERE order_id = $1',
+                'db.query.n_plus_one_index': i,
+                'db.pool.connection_id': conn.id,
+              });
+              try {
+                await sleep(DB_POOL_QUERY_MS);
+                queriesExecuted += 1;
+              } finally {
+                itemSpan.end();
+              }
+            });
+          }
+        } else {
+          await tracer.startActiveSpan('SELECT order_items (batched)', async (batchSpan) => {
+            batchSpan.setAttributes({
+              'db.system': 'postgresql',
+              'db.operation': 'SELECT',
+              'db.sql.table': 'order_items',
+              'db.statement': 'SELECT order_id, sku, qty, unit_cents FROM order_items WHERE order_id = ANY($1)',
+              'db.query.batch_size': DB_POOL_NPLUS1_ORDERS,
+              'db.pool.connection_id': conn.id,
+            });
+            try {
+              await sleep(25);
+              queriesExecuted += 1;
+            } finally {
+              batchSpan.end();
+            }
+          });
+        }
+      } finally {
+        ordersSpan.end();
+      }
+    });
+  } finally {
+    ordersPool.release(conn);
+  }
+
+  const statsAfter = ordersPool.stats();
+  return res.json({
+    status: 'ok',
     scenario: '05-postgres-pool-lockup',
-    message: 'Simulated 15-second connection pool wait completed.',
+    mode: useBatchedOrdersQuery ? 'batched' : 'n_plus_one',
+    pool: {
+      max: statsAfter.max,
+      wait_ms: conn.waitMs,
+      in_use: statsAfter.in_use,
+      waiting: statsAfter.waiting,
+    },
+    queries_executed: queriesExecuted,
+    hold_ms: Date.now() - holdStart,
   });
 });
 
@@ -386,11 +568,14 @@ app.post('/api/lab/scenarios/14-secret-crash', (_req, _res, next) => {
 });
 
 app.use((err, req, res, _next) => {
+  const statusCode = err.status ?? 500;
   const span = trace.getActiveSpan();
-  span?.recordException(err);
+  if (!err.recordedOnSpan) {
+    span?.recordException(err);
+  }
   span?.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
-  console.error(`[${new Date().toISOString()}] [express] ${req.method} ${req.originalUrl || req.url} 500 in 14ms\n${err.stack}`);
-  res.status(err.status ?? 500).json({
+  console.error(`[${new Date().toISOString()}] [express] ${req.method} ${req.originalUrl || req.url} ${statusCode} in 14ms\n${err.stack}`);
+  res.status(statusCode).json({
     error: err.name || 'Error',
     message: err.message,
   });
