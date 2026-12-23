@@ -74,7 +74,7 @@ Every scenario lives under [`scenarios/`](./scenarios) with an executable `trigg
 | :--- | :--- | :--- | :--- |
 | **08** | **Bad release, healthcheck gate and rollback** | Blocks unhealthy `/healthz` or `127.0.0.1` releases before cutover; 1-click exact-image **Roll back** without rebuilding | [Scenario 08](./scenarios/08-bad-release-healthcheck-rollback) |
 | **09** | **Persistent volume survival and web terminal** | Compares ephemeral `/tmp` reset vs. durable `/data` volume across redeploys, verified in browser **Terminal** | [Scenario 09](./scenarios/09-persistent-volume-and-terminal) |
-| **10** | **Zero-CI deploy workflow and BuildKit secrets** | Replaces bespoke CI YAML with a branch/path DAG (`workflow.yaml`) and ephemeral `/run/secrets/<KEY>` builds | [Scenario 10](./scenarios/10-deploy-workflow-and-buildkit-secrets) |
+| **10** | **Zero-CI deploy workflow and BuildKit secrets** | Replaces hand-written CI YAML with a branch/path DAG (`workflow.yaml`) and ephemeral `/run/secrets/<KEY>` builds | [Scenario 10](./scenarios/10-deploy-workflow-and-buildkit-secrets) |
 
 ### Track 2 — Observability (lightweight OpenTelemetry, distributed traces and alerts)
 
