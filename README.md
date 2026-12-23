@@ -1,14 +1,16 @@
 # Formatio Open-Source Failure Lab
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![Formatio AGPL-3.0](https://img.shields.io/badge/Formatio-AGPL--3.0%20Self--Host-17643c.svg)](https://github.com/Overal-X/formatio)
 [![Formatio Playground](https://img.shields.io/badge/Playground-No%20Sign--In-0f766e.svg)](https://playground.formatio.cloud)
 [![Formatio 14-Day Trial](https://img.shields.io/badge/Formatio-14--Day%20Free%20Trial-111827.svg)](https://formatio.cloud/dashboard)
 
-Reproducible production chaos, **3-service distributed trace cascades**, **Automatic Fix PR fixtures**, and a 5-minute evaluation harness across all four Formatio products: **IDP**, **Observability**, **AI SRE**, and **Govern**.
+Reproducible production chaos, **3-service distributed trace cascades**, **Automatic fix PR fixtures**, and a 5-minute evaluation harness across all four Formatio products: **IDP**, **Observability**, **AI SRE**, and **Govern**.
 
-- **Try without signing in:** Explore a pre-loaded deploy, trace waterfall, AI SRE pull request, and Govern workspace in the [interactive playground](https://playground.formatio.cloud).
-- **Run on your own infrastructure:** Start a **14-day free trial** (`$200/month flat` per organization afterwards, zero per-seat fees) at [Formatio Dashboard](https://formatio.cloud/dashboard).
-- **Read full product guides:** [Formatio documentation](https://formatio.cloud/docs).
+- **Self-host Formatio free (GNU AGPL-3.0):** Run every feature free forever on your own `4 GB` VPS with bring-your-own AI keys at [github.com/Overal-X/formatio](https://github.com/Overal-X/formatio). Deploying your apps with Formatio never places your apps under the AGPL-3.0.
+- **Try without signing in:** Explore a pre-loaded deploy, trace waterfall, Automatic fix PR, and Govern workspace in the [interactive playground](https://playground.formatio.cloud).
+- **Use Formatio Cloud:** Cloud Solo (**pricing TBD**) hosts your control plane for Docker and Swarm; Team gives you a dedicated isolated instance for **`$200/month` flat** (unlimited seats, SSO included, **14-day free trial**) at [Formatio Dashboard](https://formatio.cloud/dashboard).
+- **Read full product guides:** [Formatio documentation](https://formatio.cloud/docs) and [self-hosting guide](https://formatio.cloud/docs/self-hosting).
 
 ---
 
